@@ -10,11 +10,18 @@ use std::{
     hash::Hash,
 };
 
+#[cfg(verus_only)]
+use vstd::laws_eq::obeys_concrete_eq;
 use vstd::prelude::*;
 #[cfg(verus_only)]
-use vstd::std_specs::{hash::obeys_key_model, iter::IteratorSpec};
+use vstd::std_specs::{
+    hash::{group_hash_axioms, hash_set_inv, obeys_key_model},
+    iter::IteratorSpec,
+};
 
 verus! {
+
+broadcast use group_hash_axioms;
 
 ///
 /// A BfsQueue is a queue that doesn't contain duplicate elements.
@@ -41,12 +48,21 @@ impl<T: Eq + Hash + Copy> BfsQueue<T> {
         self.set@
     }
 
+    /// The vstd hash set invariant holds for the set of seen elements
+    pub(crate) closed spec fn set_inv(&self) -> bool {
+        hash_set_inv(&self.set)
+    }
+
     /// Structural invariant: the queue and set are consistent.
     /// - the key type obeys the hash table model
+    /// - equality on the key type is concrete (==)
+    /// - the hash set satisfies the vstd hash set invariant
     /// - the queue has no duplicate elements
     /// - every element in the queue has been seen (is in the set)
     pub(crate) open spec fn well_formed(&self) -> bool {
         &&& obeys_key_model::<T>()
+        &&& obeys_concrete_eq::<T>()
+        &&& self.set_inv()
         &&& self.view_queue().no_duplicates()
         &&& self.view_queue().to_set().subset_of(self.view_seen())
     }
@@ -57,6 +73,7 @@ impl<T: Eq + Hash + Copy> BfsQueue<T> {
     pub(crate) fn new() -> (ret: Self)
         requires
             obeys_key_model::<T>(),
+            obeys_concrete_eq::<T>(),
         ensures
             ret.well_formed(),
             ret.view_queue() == Seq::<T>::empty(),
@@ -74,6 +91,7 @@ impl<T: Eq + Hash + Copy> BfsQueue<T> {
     pub(crate) fn with_capacity(capacity: usize) -> (ret: Self)
         requires
             obeys_key_model::<T>(),
+            obeys_concrete_eq::<T>(),
         ensures
             ret.well_formed(),
             ret.view_queue() == Seq::<T>::empty(),
@@ -165,7 +183,6 @@ impl<T: Eq + Hash + Copy> BfsQueue<T> {
         requires
             old(self).well_formed(),
             IteratorSpec::obeys_prophetic_iter_laws(&iter),
-            IteratorSpec::will_return_none(&iter),
             IteratorSpec::decrease(&iter) is Some,
         ensures
             final(self).well_formed(),
@@ -175,7 +192,6 @@ impl<T: Eq + Hash + Copy> BfsQueue<T> {
             invariant
                 self.well_formed(),
                 IteratorSpec::obeys_prophetic_iter_laws(&iter),
-                IteratorSpec::will_return_none(&iter),
                 IteratorSpec::decrease(&iter) is Some,
             decreases
                 IteratorSpec::decrease(&iter)->0,

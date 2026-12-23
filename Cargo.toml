@@ -14,7 +14,7 @@ edition = "2018"
 lto = true
 
 [dependencies]
-vstd = "0.0.0-2026-10-18-0147"
+vstd = "=0.0.0-2026-12-20-0236"
 
 [package.metadata.verus]
 verify = true
